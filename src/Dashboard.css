@@ -1646,3 +1646,63 @@
     animation: none;
   }
 }
+
+.demo-badge,
+.sidebar-label,
+.sidebar-mode,
+.dash-date,
+.panel-kicker,
+.profile-details dt,
+.profile-status,
+.verification-status,
+.dash-footer,
+.admin-stat__top {
+  font-size: 12px;
+}
+
+.dash-profile__text strong,
+.sidebar-help > strong,
+.admin-stat > small,
+.admin-empty-state,
+.panel-disclaimer {
+  font-size: 14px;
+}
+
+.dash-profile__text small,
+.sidebar-help p,
+.sidebar-link--back,
+.dash-sample-notice {
+  font-size: 13px;
+}
+
+.sidebar-link,
+.dash-page-heading p,
+.verification-panel > p,
+.banking-unavailable > div > p,
+.profile-details dd {
+  font-size: 15px;
+}
+
+.verification-panel h2,
+.banking-unavailable h2,
+.customer-heading h2 {
+  font-size: 19px;
+}
+
+.profile-details .customer-id {
+  font-size: 12px;
+}
+
+.admin-stat > strong {
+  font-size: 27px;
+}
+
+@media (max-width: 720px) {
+  .sidebar-link {
+    font-size: 12px;
+  }
+
+  .demo-badge {
+    font-size: 10px;
+  }
+}

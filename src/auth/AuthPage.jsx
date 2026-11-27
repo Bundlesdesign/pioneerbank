@@ -117,7 +117,7 @@ function LoginPage({ theme, onToggleTheme, adminOnly = false }) {
       const credential = await loginCustomer(email, password)
       if (adminOnly) {
         const token = await getIdTokenResult(credential.user, true)
-        if (token.claims.admin !== true) {
+        if (token.claims.role !== 'admin') {
           await logoutCustomer()
           throw Object.assign(new Error('Administrator access is not assigned.'), { code: 'admin/not-authorized' })
         }

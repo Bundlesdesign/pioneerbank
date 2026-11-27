@@ -34,7 +34,7 @@ export function AuthProvider({ children }) {
           getDoc(doc(db, 'users', nextUser.uid)),
         ])
         if (!active) return
-        setIsAdmin(token.claims.admin === true)
+        setIsAdmin(token.claims.role === 'admin')
         setProfile(profileSnapshot.exists() ? profileSnapshot.data() : null)
       } catch (error) {
         if (!active) return
@@ -63,7 +63,7 @@ export function AuthProvider({ children }) {
         getDoc(doc(db, 'users', currentUser.uid)),
       ])
       setUser(currentUser)
-      setIsAdmin(token.claims.admin === true)
+      setIsAdmin(token.claims.role === 'admin')
       setProfile(profileSnapshot.exists() ? profileSnapshot.data() : null)
       setProfileError(null)
       return currentUser.emailVerified

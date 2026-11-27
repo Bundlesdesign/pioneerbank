@@ -516,3 +516,51 @@
     animation: none;
   }
 }
+
+.auth-aside__kicker,
+.auth-card__eyebrow {
+  font-size: 11px;
+}
+
+.auth-aside__foot,
+.auth-label-action a,
+.auth-switch,
+.auth-privacy-note,
+.setup-missing,
+.firebase-setup-message code {
+  font-size: 12px;
+}
+
+.auth-card__description,
+.auth-form label,
+.auth-form input:not([type='checkbox']),
+.terms-check,
+.auth-error,
+.auth-success,
+.auth-submit,
+.firebase-setup-message {
+  font-size: 14px;
+}
+
+.terms-check {
+  font-size: 13px !important;
+}
+
+.firebase-setup-message strong {
+  font-size: 15px;
+}
+
+.verification-card > strong {
+  font-size: 16px;
+}
+
+.verification-card > p {
+  font-size: 14px;
+}
+
+@media (max-width: 740px) {
+  .auth-topbar__link,
+  .auth-aside__foot {
+    font-size: 12px;
+  }
+}

@@ -84,7 +84,7 @@ describe('customer profile rules', () => {
 describe('banking data rules', () => {
   it('denies client writes to accounts and ledger records, including administrators', async () => {
     const customerDb = testEnvironment.authenticatedContext('customer-1').firestore()
-    const adminDb = testEnvironment.authenticatedContext('admin-1', { admin: true }).firestore()
+    const adminDb = testEnvironment.authenticatedContext('admin-1', { role: 'admin' }).firestore()
 
     await assertFails(setDoc(doc(customerDb, 'accounts', 'account-1'), { ownerUid: 'customer-1', balance: 100 }))
     await assertFails(setDoc(doc(adminDb, 'accounts', 'account-1'), { ownerUid: 'customer-1', balance: 100 }))
@@ -96,7 +96,7 @@ describe('banking data rules', () => {
     await testEnvironment.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), 'users', 'customer-1'), customerProfile('customer-1'))
     })
-    const db = testEnvironment.authenticatedContext('admin-1', { admin: true }).firestore()
+    const db = testEnvironment.authenticatedContext('admin-1', { role: 'admin' }).firestore()
 
     await assertSucceeds(getDoc(doc(db, 'users', 'customer-1')))
   })

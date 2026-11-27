@@ -38,11 +38,51 @@ For emulator-backed app use, set `VITE_USE_FIREBASE_EMULATORS=true` in `.env.loc
 
 The rules tests cover owner-only profile reads, constrained customer profile creation, role-escalation denial, profile update/delete denial, administrator profile reads, and client-denied account/ledger writes.
 
-## Administrator access
+## Role-based administrator access
 
-There is no administrator registration page or client-side role assignment. An administrator must sign in through `/admin/login` using an account whose Firebase Authentication custom claims were assigned by trusted server-side code using the Firebase Admin SDK. The admin dashboard checks the `admin: true` claim for routing, and Firestore rules independently enforce that claim. Do not assign claims from browser code or expose Admin SDK credentials to the client.
+The app uses Firebase Authentication custom claims for authorization. The current roles are:
 
-No claim-provisioning Cloud Function or other admin backend is included yet; without that trusted provisioning process, no account should be granted administrator access.
+- `customer`: assigned in the customer's Firestore profile when they register; public registration always sets this role.
+- `admin`: assigned only as the trusted Firebase Auth custom claim `role: "admin"`. It is not a user-editable profile field.
+
+The `/admin/login` route and Firestore rules both check the verified `role: "admin"` claim. Do not authorize admin access based only on a Firestore profile field: users can never grant themselves Firebase custom claims, while Firestore role fields need to remain protected from client writes too.
+
+To grant the admin role to your own verified account, a project owner must use a trusted environment with the Firebase Admin SDK and appropriate IAM permissions. For example, in Google Cloud Shell for the selected Firebase project:
+
+```bash
+mkdir pioneer-admin-setup
+cd pioneer-admin-setup
+npm init -y
+npm install firebase-admin
+```
+
+Create `grant-admin.mjs` in that temporary folder:
+
+```js
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+
+initializeApp({
+  credential: applicationDefault(),
+  projectId: process.env.GCLOUD_PROJECT,
+});
+
+const uid = process.argv[2];
+if (!uid) throw new Error('Pass the Firebase Auth user UID.');
+
+const auth = getAuth();
+const user = await auth.getUser(uid);
+await auth.setCustomUserClaims(uid, {
+  ...user.customClaims,
+  role: 'admin',
+});
+
+console.log(`Granted admin role to ${user.email} (${uid}).`);
+```
+
+Set `GCLOUD_PROJECT` to the Firebase project ID, then run `node grant-admin.mjs YOUR_USER_UID`. Find the UID in Firebase Console under **Authentication → Users**. After the command succeeds, sign out, then sign in at `/admin/login` so Firebase refreshes the ID token. Only grant this role to trusted administrators.
+
+Never put an Admin SDK key or credentials in browser code, `.env.local`, or any `VITE_` variable. No admin provisioning backend is included in this project; the example must be run only by a project owner in a trusted, authorized environment.
 
 ## Current data and security boundaries
 

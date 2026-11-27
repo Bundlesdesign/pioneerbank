@@ -1353,3 +1353,77 @@
     transform: none;
   }
 }
+
+.primary-nav a,
+.header-cta,
+.footer__links a,
+.hero__description,
+.section-heading > p,
+.feature-card p,
+.manifesto__content > p,
+.manifesto__points strong,
+.get-started > p {
+  font-size: 16px;
+}
+
+.eyebrow,
+.section-kicker,
+.hero__footnote,
+.feature-card__top,
+.manifesto__points small,
+.footer__message,
+.footer__copyright,
+.get-started__fineprint,
+.ticker__inner {
+  font-size: 13px;
+}
+
+.transaction-detail strong,
+.transaction-amount,
+.amount-positive,
+.account-actions > div,
+.preview-note,
+.visual-caption,
+.transactions-eyebrow,
+.hero__side-label {
+  font-size: 12px;
+}
+
+.transaction-detail small {
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .primary-nav a,
+  .header-cta,
+  .hero__description,
+  .section-heading > p,
+  .feature-card p,
+  .manifesto__content > p,
+  .manifesto__points strong,
+  .get-started > p {
+    font-size: 15px;
+  }
+
+  .eyebrow,
+  .section-kicker,
+  .hero__footnote,
+  .feature-card__top,
+  .manifesto__points small,
+  .footer__message,
+  .footer__copyright,
+  .get-started__fineprint,
+  .ticker__inner {
+    font-size: 12px;
+  }
+
+  .account-actions > div,
+  .transaction-detail strong,
+  .transaction-amount,
+  .amount-positive,
+  .transaction-detail small,
+  .preview-note,
+  .visual-caption {
+    font-size: 11px;
+  }
+}

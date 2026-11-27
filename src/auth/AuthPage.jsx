@@ -153,10 +153,10 @@ function RegisterPage({ theme, onToggleTheme }) {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
-  const { user, profile, loading, refreshSession } = useAuth()
+  const { user, profile, isAdmin, loading, refreshSession } = useAuth()
 
-  if (firebaseConfigured && !loading && user && profile) {
-    return <Navigate to={user.emailVerified ? '/dashboard' : '/verify-email'} replace />
+  if (firebaseConfigured && !loading && user && (profile || isAdmin)) {
+    return <Navigate to={!user.emailVerified ? '/verify-email' : isAdmin ? '/admin' : '/dashboard'} replace />
   }
 
   const updateField = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))

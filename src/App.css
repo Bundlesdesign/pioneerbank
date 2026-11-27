@@ -20,7 +20,7 @@
   --feature-muted: #727c70;
   --icon-bg: #e8efdc;
   --shadow-card: 0 16px 48px rgba(43, 62, 44, .12);
-  --heading: 'Manrope', 'Segoe UI', sans-serif;
+  --heading: 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 [data-theme='dark'] {

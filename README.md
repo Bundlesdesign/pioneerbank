@@ -1,16 +1,60 @@
-# React + Vite
+# Pioneer Bank
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Pioneer Bank is a React/Vite prototype. Firebase is the planned backend. The current implementation provides customer authentication and profile setup; it does not provide banking services, account balances, cards, or transaction processing.
 
-Currently, two official plugins are available:
+## Local setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install dependencies with `npm install`.
+2. Create a Firebase project and register a Firebase Web app.
+3. Copy `.env.example` to `.env.local` and add the Web app values:
 
-## React Compiler
+   ```dotenv
+   VITE_FIREBASE_API_KEY=
+   VITE_FIREBASE_AUTH_DOMAIN=
+   VITE_FIREBASE_PROJECT_ID=
+   VITE_FIREBASE_APP_ID=
+   VITE_FIREBASE_STORAGE_BUCKET=
+   VITE_FIREBASE_MESSAGING_SENDER_ID=
+   VITE_USE_FIREBASE_EMULATORS=false
+   ```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+   The Web app configuration is client-side Firebase configuration, not an Admin SDK credential. Never put service-account keys or other server secrets in a `VITE_` variable.
 
-## Expanding the ESLint configuration
+4. In Firebase Console, enable **Authentication → Sign-in method → Email/Password** and add the local/deployed hostnames under **Authorized domains**.
+5. Deploy the Firestore rules with `npx firebase-tools deploy --only firestore:rules --project YOUR_FIREBASE_PROJECT_ID`.
+6. Start the app using `npm run dev` (or `npm.cmd run dev` in PowerShell).
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The application sends email verification and password-reset links using Firebase Authentication’s configured email templates. Customer registration creates a Firebase Auth user, then creates `users/{uid}` with the customer role and `pendingVerification` status. Passwords are handled only by Firebase Authentication.
+
+## Emulator and rules tests
+
+Install a supported Java runtime for the Firebase emulators, then run:
+
+```sh
+npx firebase-tools emulators:exec --project demo-pioneerbank --only firestore "node --test tests/firestore.rules.test.js"
+```
+
+For emulator-backed app use, set `VITE_USE_FIREBASE_EMULATORS=true` in `.env.local` and start the Auth and Firestore emulators using `npx firebase-tools emulators:start --project demo-pioneerbank --only auth,firestore`.
+
+The rules tests cover owner-only profile reads, constrained customer profile creation, role-escalation denial, profile update/delete denial, administrator profile reads, and client-denied account/ledger writes.
+
+## Administrator access
+
+There is no administrator registration page or client-side role assignment. An administrator must sign in through `/admin/login` using an account whose Firebase Authentication custom claims were assigned by trusted server-side code using the Firebase Admin SDK. The admin dashboard checks the `admin: true` claim for routing, and Firestore rules independently enforce that claim. Do not assign claims from browser code or expose Admin SDK credentials to the client.
+
+No claim-provisioning Cloud Function or other admin backend is included yet; without that trusted provisioning process, no account should be granted administrator access.
+
+## Current data and security boundaries
+
+- `users/{uid}` stores the customer profile fields validated by `firestore.rules`. Customers can create only their own profile with `role: customer`; client updates and deletes are denied.
+- `accounts`, `ledgerTransactions`, `ledgerEntries`, and `auditLogs` are reserved rule paths. Client writes are denied, including administrator writes.
+- Account opening, verification decisions, balance changes, transfers, and ledger posting are not implemented. Future financial operations must run in a trusted backend, use an auditable double-entry ledger, and must never let administrators directly edit balances.
+- The terms page is a prototype notice, not approved legal terms. Replace it with jurisdiction-appropriate terms, privacy, retention, and regulatory disclosures before public onboarding.
+- Do not enter real financial credentials or other sensitive banking information into this prototype.
+
+## Validation commands
+
+```sh
+npm run lint
+npm run build
+```

@@ -1,121 +1,76 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useLayoutEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import Dashboard from './Dashboard.jsx'
+import LandingPage from './LandingPage.jsx'
+import { AuthProvider, useAuth } from './auth/AuthContext.jsx'
+import { AuthPage } from './auth/AuthPage.jsx'
 
-function App() {
-  const [count, setCount] = useState(0)
+function getSavedTheme() {
+  try {
+    const savedTheme = window.localStorage.getItem('pioneer-theme')
+    if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  } catch {
+    return 'light'
+  }
+}
+
+function AppRoutes() {
+  const [theme, setTheme] = useState(getSavedTheme)
+  const toggleTheme = () => setTheme((currentTheme) => currentTheme === 'light' ? 'dark' : 'light')
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      window.localStorage.setItem('pioneer-theme', theme)
+    } catch {
+      // The selected theme still applies when storage is unavailable.
+    }
+  }, [theme])
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <Routes>
+      <Route path="/" element={<LandingPage theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/login" element={<AuthPage mode="login" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/admin/login" element={<AuthPage mode="admin-login" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/register" element={<AuthPage mode="register" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/forgot-password" element={<AuthPage mode="forgot" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/verify-email" element={<AuthPage mode="verify" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/profile-setup-required" element={<AuthPage mode="profile-required" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/terms" element={<AuthPage mode="terms" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/dashboard" element={<ProtectedRoute mode="customer" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="/admin" element={<ProtectedRoute mode="admin" theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="*" element={<LandingPage theme={theme} onToggleTheme={toggleTheme} />} />
+    </Routes>
+  )
+}
 
-      <div className="ticks"></div>
+function ProtectedRoute({ mode, theme, onToggleTheme }) {
+  const { user, profile, isAdmin, loading, profileError, configured } = useAuth()
+  const location = useLocation()
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+  if (!configured) return <Navigate to={mode === 'admin' ? '/admin/login' : '/login'} replace />
+  if (loading) return <div className="auth-loading" role="status">Checking your secure session…</div>
+  if (!user) return <Navigate to={mode === 'admin' ? '/admin/login' : '/login'} replace state={{ from: location }} />
+  if (!user.emailVerified) return <Navigate to="/verify-email" replace />
+  if (mode === 'admin') {
+    if (!isAdmin) return <Navigate to="/admin/login" replace state={{ adminRequired: true }} />
+    return <Dashboard mode="admin" user={user} profile={profile} theme={theme} onToggleTheme={onToggleTheme} />
+  }
+  if (profileError) return <AuthPage mode="profile-required" theme={theme} onToggleTheme={onToggleTheme} />
+  if (!profile) return <Navigate to="/profile-setup-required" replace />
+  if (profile.role !== 'customer') return <Navigate to="/login" replace />
+  if (isAdmin) return <Navigate to="/admin" replace />
+  return <Dashboard mode="user" user={user} profile={profile} theme={theme} onToggleTheme={onToggleTheme} />
+}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
 

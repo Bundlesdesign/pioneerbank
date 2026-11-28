@@ -23,6 +23,7 @@ service cloud.firestore {
           'phoneNumber',
           'dateOfBirth',
           'residentialAddress',
+          'countryCode',
           'role',
           'accountStatus',
           'termsVersion',
@@ -37,6 +38,7 @@ service cloud.firestore {
           'phoneNumber',
           'dateOfBirth',
           'residentialAddress',
+          'countryCode',
           'role',
           'accountStatus',
           'termsVersion',
@@ -58,6 +60,8 @@ service cloud.firestore {
         && data.residentialAddress is string
         && data.residentialAddress.size() >= 5
         && data.residentialAddress.size() <= 250
+        && data.countryCode is string
+        && data.countryCode.matches('^[A-Z]{2}$')
         && data.role == 'customer'
         && data.accountStatus == 'pendingVerification'
         && data.termsVersion == 'pioneer-preview-terms-v1'
@@ -81,6 +85,10 @@ service cloud.firestore {
       allow get, list: if isAdmin()
         || (signedIn() && request.auth.uid in resource.data.ownerUids);
       allow create, update, delete: if false;
+    }
+
+    match /accountNumbers/{accountNumber} {
+      allow read, write: if false;
     }
 
     match /ledgerEntries/{entryId} {

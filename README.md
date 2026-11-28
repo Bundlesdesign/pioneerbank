@@ -1,6 +1,6 @@
 # Pioneer Bank
 
-Pioneer Bank is a React/Vite prototype. Firebase is the planned backend. The current implementation provides customer authentication and profile setup; it does not provide banking services, account balances, cards, or transaction processing.
+Pioneer Bank is a React/Vite prototype using Firebase Authentication, Cloud Firestore, and Cloud Functions. It includes a simulated ledger for customer accounts, admin credits, internal account transfers, and transaction history. It does not connect to real money or provide card issuing or loan services.
 
 ## Local setup
 
@@ -21,22 +21,30 @@ Pioneer Bank is a React/Vite prototype. Firebase is the planned backend. The cur
    The Web app configuration is client-side Firebase configuration, not an Admin SDK credential. Never put service-account keys or other server secrets in a `VITE_` variable.
 
 4. In Firebase Console, enable **Authentication → Sign-in method → Email/Password** and add the local/deployed hostnames under **Authorized domains**.
-5. Deploy the Firestore rules with `npx firebase-tools deploy --only firestore:rules --project YOUR_FIREBASE_PROJECT_ID`.
+5. In Firebase Console, confirm that **Cloud Firestore** is enabled. Deploy the Firestore rules, indexes, and Cloud Functions with `npx firebase-tools deploy --only firestore,functions --project YOUR_FIREBASE_PROJECT_ID`. Cloud Functions deployment may require the Firebase Blaze billing plan. Confirm the deployment removes the obsolete `simulateDeposit` function if it existed from an earlier version.
 6. Start the app using `npm run dev` (or `npm.cmd run dev` in PowerShell).
 
-The application sends email verification and password-reset links using Firebase Authentication’s configured email templates. Customer registration creates a Firebase Auth user, then creates `users/{uid}` with the customer role and `pendingVerification` status. Passwords are handled only by Firebase Authentication.
+The application sends email verification and password-reset links using Firebase Authentication’s configured email templates. Customer registration creates a Firebase Auth user, creates `users/{uid}` with the customer role, country of residence, and `pendingVerification` status, then calls a trusted idempotent function to create a zero-balance account denominated in that country’s mapped currency and a unique 10-digit number. A Firestore trigger retries account creation if the direct call fails. Existing customer profiles can be provisioned when they next sign in after a supported country of residence has been recorded. Passwords are handled only by Firebase Authentication.
 
-## Emulator and rules tests
+## Local emulators
 
 Install a supported Java runtime for the Firebase emulators, then run:
 
 ```sh
-npx firebase-tools emulators:exec --project demo-pioneerbank --only firestore "node --test tests/firestore.rules.test.js"
+npx firebase-tools emulators:start --project demo-pioneerbank --only auth,firestore,functions
 ```
 
-For emulator-backed app use, set `VITE_USE_FIREBASE_EMULATORS=true` in `.env.local` and start the Auth and Firestore emulators using `npx firebase-tools emulators:start --project demo-pioneerbank --only auth,firestore`.
+In another terminal, run `npm run dev`. For emulator-backed app use, set `VITE_USE_FIREBASE_EMULATORS=true` in `.env.local`. The Firebase Functions emulator uses the code in `functions/`; the app connects to Auth, Firestore, and Functions at the local ports configured in `firebase.json`.
 
-The rules tests cover owner-only profile reads, constrained customer profile creation, role-escalation denial, profile update/delete denial, administrator profile reads, and client-denied account/ledger writes.
+The banking functions enforce these balance rules:
+
+- Accounts start with a zero balance and are created by trusted Cloud Functions.
+- New accounts use the default currency mapped to the country of residence selected at registration. Account currency is fixed when the account is opened; changing the profile’s country later does not convert or otherwise change the existing account.
+- Customers cannot deposit funds or write balances. Only verified admins can issue a credit, with a reason; the server writes paired immutable ledger entries and an audit log.
+- Verified customers can transfer up to 1,000 account currency units per operation to another Pioneer demo account with the same currency. Newly provisioned accounts have 10-digit numbers. Existing 12-digit demo numbers remain supported so previously issued accounts continue to work. These are internal demo-ledger transfers, not real interbank transfers.
+- Credits and transfers run as atomic, idempotent server transactions. Balances are capped at 1,000,000 account currency units.
+- No payment provider or bank rails are connected; no operation moves real money.
+- Deploying this change does not reset existing account balances or remove historical simulated-deposit transactions. Review and reconcile any accounts used for earlier testing before relying on their opening balances.
 
 ## Role-based administrator access
 
@@ -87,8 +95,14 @@ Never put an Admin SDK key or credentials in browser code, `.env.local`, or any 
 ## Current data and security boundaries
 
 - `users/{uid}` stores the customer profile fields validated by `firestore.rules`. Customers can create only their own profile with `role: customer`; client updates and deletes are denied.
-- `accounts`, `ledgerTransactions`, `ledgerEntries`, and `auditLogs` are reserved rule paths. Client writes are denied, including administrator writes.
-- Account opening, verification decisions, balance changes, transfers, and ledger posting are not implemented. Future financial operations must run in a trusted backend, use an auditable double-entry ledger, and must never let administrators directly edit balances.
+- `accounts/{uid}` is created by a trusted Cloud Function with a unique random 10-digit demo account number and a zero balance in the currency mapped from the registration country. Customers can read only their own account. Previously issued 12-digit demo numbers remain valid, and existing account currencies are not changed.
+- `ledgerTransactions` stores customer-visible admin credits and internal transfers. Both parties can read a transfer record, but clients cannot create or modify any transaction.
+- `ledgerEntries` stores the two-sided accounting entries for each demo operation. Clients, including administrators, cannot write ledger entries or directly change account balances.
+- `auditLogs` records admin account credits and customer-profile edits. The credit callable requires the verified `role: "admin"` custom claim, an account number, an amount, and a reason.
+- Verified admins can view customer records in pages of 40 and edit name, phone, date of birth, residential address, and country through a trusted callable. Login email and role are not editable there. Profile edits do not change account numbers, balances, ledger records, or the currency of an already-open account.
+- `accountNumbers` maps demo account numbers to account IDs and is inaccessible to clients.
+- Balance updates are restricted to the trusted Cloud Functions: admin credits and internal account transfers. The Firestore client rules deny direct balance edits even to admins.
+- Cards, loans, and real deposits/withdrawals are not implemented. A production financial service requires a licensed provider, jurisdiction-specific compliance, fraud controls, and a production-grade ledger and reconciliation process.
 - The terms page is a prototype notice, not approved legal terms. Replace it with jurisdiction-appropriate terms, privacy, retention, and regulatory disclosures before public onboarding.
 - Do not enter real financial credentials or other sensitive banking information into this prototype.
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { getIdTokenResult, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { auth, firebaseConfigured, missingFirebaseConfig } from '../firebase.js'
@@ -15,6 +15,8 @@ const errorMessages = {
   'auth/too-many-requests': 'Too many attempts. Wait a little while and try again.',
   'auth/network-request-failed': 'We could not reach Firebase. Check your connection and try again.',
   'auth/operation-not-allowed': 'Email and password sign-in is disabled in Firebase Authentication settings.',
+  'auth/admin-restricted-operation': 'Firebase is reachable, but public account creation is disabled for this project. Enable Email/Password sign-up in Firebase Authentication settings.',
+  'auth/admin-only-operation': 'Firebase is reachable, but public account creation is disabled for this project. Enable Email/Password sign-up in Firebase Authentication settings.',
   'auth/unauthorized-domain': 'This domain is not authorized in Firebase Authentication settings.',
   'auth/expired-action-code': 'That verification or reset link has expired. Request a new one.',
   'auth/invalid-action-code': 'That verification or reset link is invalid or has already been used.',
@@ -138,7 +140,10 @@ function LoginPage({ theme, onToggleTheme, adminOnly = false }) {
       {adminOnly && location.state?.adminRequired && <p className="auth-error" role="alert">This account is not authorized to access administrator tools.</p>}
       <form className="auth-form" onSubmit={submit}>
         <label>Email address<input type="email" name="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
-        <label>Password<span className="auth-label-action"><span>Password</span><Link to="/forgot-password">Forgot password?</Link></span><input type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" /></label>
+        <label><span className="auth-label-action">
+          <span>Password</span>
+          <Link to="/forgot-password">Forgot password?</Link></span>
+        <input type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" /></label>
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button className="auth-submit" type="submit" disabled={!firebaseConfigured || submitting}>{submitting ? 'Signing in…' : 'Sign in'} <span>↗</span></button>
       </form>
@@ -152,8 +157,14 @@ function RegisterPage({ theme, onToggleTheme }) {
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [stepIndex, setStepIndex] = useState(0)
+  const formRef = useRef(null)
   const navigate = useNavigate()
   const { user, profile, isAdmin, loading, refreshSession } = useAuth()
+  const steps = user
+    ? ['Personal information', 'Address', 'Review']
+    : ['Personal information', 'Address', 'Security', 'Review']
+  const activeStep = steps[stepIndex]
 
   if (firebaseConfigured && !loading && user && (profile || isAdmin)) {
     return <Navigate to={!user.emailVerified ? '/verify-email' : isAdmin ? '/admin' : '/dashboard'} replace />
@@ -164,6 +175,21 @@ function RegisterPage({ theme, onToggleTheme }) {
   const submit = async (event) => {
     event.preventDefault()
     setError('')
+    if (!formRef.current.checkValidity()) {
+      formRef.current.reportValidity()
+      return
+    }
+
+    if (activeStep === 'Security' && form.password !== form.confirmPassword) {
+      setError('Your passwords do not match.')
+      return
+    }
+
+    if (stepIndex < steps.length - 1) {
+      setStepIndex((current) => current + 1)
+      return
+    }
+
     if (!user && form.password.length < 8) {
       setError('Choose a password with at least 8 characters.')
       return
@@ -197,32 +223,76 @@ function RegisterPage({ theme, onToggleTheme }) {
     }
   }
 
+  const goBack = () => {
+    setError('')
+    setStepIndex((current) => Math.max(0, current - 1))
+  }
+
+  const reviewRow = (label, value) => (
+    <div className="registration-review__row" key={label}>
+      <dt>{label}</dt>
+      <dd>{value || 'Not provided'}</dd>
+    </div>
+  )
+
   return (
     <AuthLayout theme={theme} onToggleTheme={onToggleTheme} eyebrow="YOUR NEXT CHAPTER" title="Let’s get started." description="A few details to create your Pioneer customer profile.">
       {!firebaseConfigured && <FirebaseSetupMessage />}
       {user && !profile && <div className="firebase-setup-message" role="status"><strong>Finish your existing customer profile</strong><p>Your Firebase sign-in account already exists. Complete the profile fields below; you do not need to choose a role or create another account.</p></div>}
-      <form className="auth-form auth-form--register" onSubmit={submit}>
-        <label>Full name<input name="fullName" autoComplete="name" required maxLength={100} value={form.fullName} onChange={updateField} placeholder="Your full name" /></label>
-        <div className="auth-form__row">
-          <label>Email address<input type="email" name="email" autoComplete="email" autoCapitalize="none" required readOnly={Boolean(user)} value={user?.email || form.email} onChange={updateField} placeholder="you@example.com" /></label>
-          <label>Phone number<input type="tel" name="phoneNumber" autoComplete="tel" required maxLength={30} value={form.phoneNumber} onChange={updateField} placeholder="+1 555 010 1234" /></label>
-        </div>
-        <div className="auth-form__row">
-          <label>Date of birth<input type="date" name="dateOfBirth" autoComplete="bday" required value={form.dateOfBirth} onChange={updateField} /></label>
-          <label>Residential address<input name="residentialAddress" autoComplete="street-address" required maxLength={250} value={form.residentialAddress} onChange={updateField} placeholder="Street, city, postal code" /></label>
-        </div>
-        <div className="auth-form__row">
-          {!user && <>
+      <ol className={`registration-steps${steps.length === 3 ? ' registration-steps--three' : ''}`} aria-label="Registration progress">
+        {steps.map((step, index) => (
+          <li className={index === stepIndex ? 'registration-steps__item is-current' : index < stepIndex ? 'registration-steps__item is-complete' : 'registration-steps__item'} aria-current={index === stepIndex ? 'step' : undefined} key={step}>
+            <span className="registration-steps__number">{index < stepIndex ? '✓' : index + 1}</span>
+            <span className="registration-steps__label">{step}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="registration-step-count" aria-live="polite">Step {stepIndex + 1} of {steps.length}: {activeStep}</p>
+      <form className="auth-form auth-form--register" onSubmit={submit} ref={formRef}>
+        {activeStep === 'Personal information' && (
+          <div className="registration-step-fields">
+            <label>Full name<input name="fullName" autoComplete="name" required maxLength={100} value={form.fullName} onChange={updateField} placeholder="Your full name" /></label>
+            <label>Email address<input type="email" name="email" autoComplete="email" autoCapitalize="none" required readOnly={Boolean(user)} value={user?.email || form.email} onChange={updateField} placeholder="you@example.com" /></label>
+            <label>Phone number<input type="tel" name="phoneNumber" autoComplete="tel" required maxLength={30} value={form.phoneNumber} onChange={updateField} placeholder="+1 555 010 1234" /></label>
+            <label>Date of birth<input type="date" name="dateOfBirth" autoComplete="bday" required max={new Date().toISOString().slice(0, 10)} value={form.dateOfBirth} onChange={updateField} /></label>
+          </div>
+        )}
+        {activeStep === 'Address' && (
+          <div className="registration-step-fields">
+            <label>Residential address<input name="residentialAddress" autoComplete="street-address" required maxLength={250} value={form.residentialAddress} onChange={updateField} placeholder="Street, city, postal code" /></label>
+          </div>
+        )}
+        {activeStep === 'Security' && (
+          <div className="registration-step-fields">
             <label>Password<input type="password" name="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={updateField} placeholder="At least 8 characters" /></label>
             <label>Confirm password<input type="password" name="confirmPassword" autoComplete="new-password" minLength={8} required value={form.confirmPassword} onChange={updateField} placeholder="Enter it again" /></label>
-          </>}
-        </div>
-        <label className="terms-check"><input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have read and agree to the <Link to="/terms" target="_blank" rel="noreferrer">demo terms</Link> and confirm these details are accurate.</span></label>
+            <p className="auth-privacy-note">Your password is securely handled by Firebase Authentication and is never written to your profile.</p>
+          </div>
+        )}
+        {activeStep === 'Review' && (
+          <div className="registration-review">
+            <p className="registration-review__intro">Review your details before submitting. Use Back to make changes.</p>
+            <dl className="registration-review__list">
+              {reviewRow('Full name', form.fullName)}
+              {reviewRow('Email address', user?.email || form.email)}
+              {reviewRow('Phone number', form.phoneNumber)}
+              {reviewRow('Date of birth', form.dateOfBirth)}
+              {reviewRow('Residential address', form.residentialAddress)}
+              {!user && reviewRow('Password', form.password ? 'Password set' : 'Not set')}
+            </dl>
+            <label className="terms-check"><input type="checkbox" checked={termsAccepted} required onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have read and agree to the <Link to="/terms" target="_blank" rel="noreferrer">demo terms</Link> and confirm these details are accurate.</span></label>
+          </div>
+        )}
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <button className="auth-submit" type="submit" disabled={!firebaseConfigured || submitting}>{submitting ? 'Saving securely…' : user ? 'Complete customer profile' : 'Create customer account'} <span>↗</span></button>
-        <p className="auth-privacy-note">Your password is securely handled by Firebase Authentication and is never written to your profile.</p>
+        <div className="registration-actions">
+          {stepIndex > 0 && <button className="auth-secondary" type="button" onClick={goBack} disabled={submitting}>Back</button>}
+          <button className="auth-submit" type="submit" disabled={activeStep === 'Review' && (!firebaseConfigured || submitting)}>
+            {activeStep === 'Review' ? submitting ? 'Saving securely…' : user ? 'Confirm and complete profile' : 'Confirm and create account' : 'Continue'}
+            <span>{activeStep === 'Review' ? '↗' : '→'}</span>
+          </button>
+        </div>
       </form>
-      <p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p>
+      {stepIndex === 0 && <p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p>}
     </AuthLayout>
   )
 }

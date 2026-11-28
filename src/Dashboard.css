@@ -1589,8 +1589,15 @@
   .sidebar-help,
   .sidebar-link--back,
   .sidebar-mode { display: none; }
-  .sidebar-nav { width: 100%; flex-direction: row; justify-content: space-between; gap: 4px; }
-  .sidebar-link { min-height: 37px; padding: 0 9px; justify-content: center; gap: 6px; font-size: 8px; }
+  .sidebar-nav {
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .sidebar-link { min-height: 40px; padding: 0 10px; flex: 0 0 auto; justify-content: center; gap: 6px; font-size: 12px; }
   .sidebar-link .dash-icon { width: 13px; height: 13px; }
   .sidebar-count { min-width: 15px; height: 15px; }
   .dashboard-main { padding: 25px 16px 21px; }
@@ -1633,7 +1640,7 @@
   .dash-topbar__right { gap: 5px; }
   .demo-badge { padding: 5px; }
   .dash-profile { padding-left: 6px; }
-  .sidebar-link { padding: 0 6px; gap: 4px; font-size: 7px; }
+  .sidebar-link { padding: 0 9px; gap: 5px; font-size: 11px; }
   .dashboard-main { padding-right: 12px; padding-left: 12px; }
   .activity-info strong { font-size: 8px; }
   .activity-info small { font-size: 6px; }
@@ -1697,6 +1704,148 @@
   font-size: 27px;
 }
 
+.customer-services-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.customer-service-unavailable {
+  min-height: 190px;
+  scroll-margin-top: 20px;
+}
+
+.customer-service-unavailable h2 {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-family: var(--heading);
+  font-size: 19px;
+}
+
+.customer-service-unavailable p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.customer-profile-grid,
+.customer-profile-panel {
+  scroll-margin-top: 20px;
+}
+
+.customer-overview {
+  display: grid;
+  gap: 14px;
+  scroll-margin-top: 20px;
+}
+
+.customer-account-summary {
+  padding: 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  background: linear-gradient(115deg, var(--card-surface), var(--soft-green));
+}
+
+.customer-account-summary__details h2,
+.recent-activity h2 {
+  margin: 7px 0 0;
+  color: var(--ink);
+  font-family: var(--heading);
+  font-size: 19px;
+}
+
+.customer-account-summary__balance {
+  margin-top: 7px;
+  display: block;
+  color: var(--ink);
+  font-family: var(--heading);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+.customer-account-summary__details > p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.customer-account-number {
+  margin-top: 17px;
+  padding-top: 12px;
+  display: flex;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.customer-account-number span {
+  color: var(--muted);
+}
+
+.customer-account-number strong {
+  color: var(--ink);
+}
+
+.customer-overview-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(125px, 1fr));
+  gap: 8px;
+  flex: 0 0 min(40%, 350px);
+}
+
+.customer-overview-actions a {
+  min-height: 42px;
+  padding: 8px 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--card-surface);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  transition: border-color .2s ease, background .2s ease;
+}
+
+.customer-overview-actions a:hover {
+  border-color: #8cae62;
+  background: var(--soft-green);
+}
+
+.customer-overview-actions .dash-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.recent-activity {
+  padding: 18px;
+  scroll-margin-top: 20px;
+}
+
+.recent-activity__history {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration-color: #8cae62;
+  text-underline-offset: 3px;
+}
+
+.recent-activity .admin-empty-state {
+  min-height: 90px;
+  margin-top: 12px;
+}
+
 @media (max-width: 720px) {
   .sidebar-link {
     font-size: 12px;
@@ -1704,5 +1853,29 @@
 
   .demo-badge {
     font-size: 10px;
+  }
+
+  .customer-services-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-service-unavailable {
+    min-height: 160px;
+  }
+
+  .customer-account-summary {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 18px;
+    padding: 17px;
+  }
+
+  .customer-overview-actions {
+    flex-basis: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .customer-overview-actions a {
+    font-size: 13px;
   }
 }

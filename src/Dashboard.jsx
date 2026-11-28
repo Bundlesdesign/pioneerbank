@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import './Dashboard.css'
 import { logoutCustomer } from './auth/customer.js'
 
@@ -50,16 +50,26 @@ function DashboardHeader({ mode, user, profile, theme, onToggleTheme, onLogout }
 
 function Sidebar({ mode }) {
   const isAdmin = mode === 'admin'
+  const location = useLocation()
   const items = isAdmin
     ? [['Overview', 'grid', '/admin'], ['Customers', 'users', '/admin#customers'], ['Activity', 'chart', '/admin#activity'], ['Security', 'shield', '/admin#security']]
-    : [['Overview', 'grid', '/dashboard'], ['Banking services', 'card', '/dashboard#banking-services']]
+    : [
+      ['Overview', 'grid', '/dashboard#overview'],
+      ['Deposit', 'plus', '/dashboard#deposit'],
+      ['Transfer', 'arrows', '/dashboard#transfer'],
+      ['Cards', 'card', '/dashboard#cards'],
+      ['Loans', 'shield', '/dashboard#loans'],
+      ['History', 'chart', '/dashboard#history'],
+      ['Settings', 'settings', '/dashboard#settings'],
+      ['Profile', 'users', '/dashboard#profile'],
+    ]
 
   return (
     <aside className="dash-sidebar">
       <span className="sidebar-label">WORKSPACE</span>
       <nav className="sidebar-nav" aria-label={`${isAdmin ? 'Admin' : 'User'} dashboard navigation`}>
-        {items.map(([label, icon, to], index) => (
-          <Link className={index === 0 ? 'sidebar-link sidebar-link--active' : 'sidebar-link'} to={to} key={label}>
+        {items.map(([label, icon, to]) => (
+          <Link className={location.pathname + location.hash === to || (!location.hash && to === (isAdmin ? '/admin' : '/dashboard#overview')) ? 'sidebar-link sidebar-link--active' : 'sidebar-link'} to={to} key={label}>
             <Icon name={icon} /><span>{label}</span>
           </Link>
         ))}
@@ -93,31 +103,70 @@ function DashboardShell({ mode, user, profile, theme, onToggleTheme, onLogout, l
 }
 
 function UserDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutError }) {
+  const unavailableSections = [
+    { id: 'deposit', title: 'Deposits', description: 'Deposit options are not connected. No money can be added through this prototype.' },
+    { id: 'transfer', title: 'Transfers', description: 'Transfers are not available. No money movement is enabled in this prototype.' },
+    { id: 'cards', title: 'Cards', description: 'Card issuing and card controls are not connected.' },
+    { id: 'loans', title: 'Loans', description: 'Loan applications, decisions, and servicing are not connected.' },
+    { id: 'history', title: 'History', description: 'No account or transaction history is available because banking services are not connected.' },
+    { id: 'settings', title: 'Settings', description: 'Account settings and profile changes are not connected yet. Contact support for assistance.' },
+  ]
+
   return (
     <DashboardShell mode="user" user={user} profile={profile} theme={theme} onToggleTheme={onToggleTheme} onLogout={onLogout} logoutError={logoutError} title={`Welcome, ${profile.fullName.split(' ')[0]}`} subtitle="Your verified sign-in and customer profile.">
-      <section className="customer-profile-grid">
-        <article className="dash-panel customer-profile-panel">
-          <div className="panel-heading"><div><span className="panel-kicker">YOUR PROFILE</span><h2>Customer details</h2></div><span className="profile-status profile-status--verified"><i /> Email verified</span></div>
-          <dl className="profile-details">
-            <div><dt>Full name</dt><dd>{profile.fullName}</dd></div>
-            <div><dt>Email address</dt><dd>{user.email}</dd></div>
-            <div><dt>Phone number</dt><dd>{profile.phoneNumber}</dd></div>
-            <div><dt>Date of birth</dt><dd>{profile.dateOfBirth}</dd></div>
-            <div><dt>Residential address</dt><dd>{profile.residentialAddress}</dd></div>
-            <div><dt>Customer ID</dt><dd className="customer-id">{profile.customerId}</dd></div>
-          </dl>
+      <section className="customer-overview" id="overview">
+        <article className="dash-panel customer-account-summary">
+          <div className="customer-account-summary__details">
+            <span className="panel-kicker">ACCOUNT OVERVIEW</span>
+            <h2>Available balance</h2>
+            <strong className="customer-account-summary__balance">Unavailable</strong>
+            <p>Banking accounts are not connected in this prototype, so no balance is available.</p>
+            <div className="customer-account-number"><span>Account number</span><strong>Not issued</strong></div>
+          </div>
+          <nav className="customer-overview-actions" aria-label="Banking actions">
+            <Link to="/dashboard#deposit"><Icon name="plus" /> Deposit</Link>
+            <Link to="/dashboard#transfer"><Icon name="arrows" /> Transfer</Link>
+            <Link to="/dashboard#cards"><Icon name="card" /> Cards</Link>
+            <Link to="/dashboard#loans"><Icon name="shield" /> Apply for loan</Link>
+          </nav>
         </article>
-        <article className="dash-panel verification-panel">
-          <span className="verification-icon"><Icon name="shield" /></span>
-          <span className="panel-kicker">ACCOUNT VERIFICATION</span>
-          <h2>Profile review in progress</h2>
-          <p>Your email is verified. Pioneer has your customer profile, and any additional identity checks will be handled through a secure verification process.</p>
-          <div className="verification-status"><span><i /> Account status</span><strong>{profile.accountStatus === 'pendingVerification' ? 'Pending verification' : profile.accountStatus}</strong></div>
-        </article>
+        <section className="customer-profile-grid">
+          <article className="dash-panel customer-profile-panel" id="profile">
+            <div className="panel-heading"><div><span className="panel-kicker">YOUR PROFILE</span><h2>Customer details</h2></div><span className="profile-status profile-status--verified"><i /> Email verified</span></div>
+            <dl className="profile-details">
+              <div><dt>Full name</dt><dd>{profile.fullName}</dd></div>
+              <div><dt>Email address</dt><dd>{user.email}</dd></div>
+              <div><dt>Phone number</dt><dd>{profile.phoneNumber}</dd></div>
+              <div><dt>Date of birth</dt><dd>{profile.dateOfBirth}</dd></div>
+              <div><dt>Residential address</dt><dd>{profile.residentialAddress}</dd></div>
+              <div><dt>Customer ID</dt><dd className="customer-id">{profile.customerId}</dd></div>
+            </dl>
+          </article>
+          <article className="dash-panel verification-panel">
+            <span className="verification-icon"><Icon name="shield" /></span>
+            <span className="panel-kicker">ACCOUNT VERIFICATION</span>
+            <h2>Profile review in progress</h2>
+            <p>Your email is verified. Pioneer has your customer profile, and any additional identity checks will be handled through a secure verification process.</p>
+            <div className="verification-status"><span><i /> Account status</span><strong>{profile.accountStatus === 'pendingVerification' ? 'Pending verification' : profile.accountStatus}</strong></div>
+          </article>
+        </section>
+        <section className="dash-panel recent-activity" id="recent-activity">
+          <div className="panel-heading">
+            <div><span className="panel-kicker">ACCOUNT ACTIVITY</span><h2>Recent activity</h2></div>
+            <Link className="recent-activity__history" to="/dashboard#history">View history</Link>
+          </div>
+          <p className="admin-empty-state">Transactions will appear here when secure banking services are connected. No activity is available yet.</p>
+        </section>
       </section>
-      <section className="dash-panel banking-unavailable" id="banking-services">
-        <span className="banking-unavailable__icon"><Icon name="card" /></span>
-        <div><span className="panel-kicker">BANKING SERVICES</span><h2>Account services aren’t connected yet</h2><p>Your profile is ready, but no account balances, cards, statements, or transactions are available in this build. We’ll show them here only after secure backend services are in place.</p></div>
+      <section className="customer-services-grid" aria-label="Banking services">
+        {unavailableSections.map(({ id, title, description }) => (
+          <article className="dash-panel customer-service-unavailable" id={id} key={id}>
+            <span className="banking-unavailable__icon"><Icon name={id === 'transfer' ? 'arrows' : id === 'deposit' ? 'plus' : id === 'cards' ? 'card' : id === 'history' ? 'chart' : id === 'settings' ? 'settings' : 'shield'} /></span>
+            <span className="panel-kicker">NOT CONNECTED</span>
+            <h2>{title}</h2>
+            <p>{description}</p>
+          </article>
+        ))}
       </section>
     </DashboardShell>
   )

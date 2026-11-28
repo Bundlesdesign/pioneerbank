@@ -154,7 +154,7 @@ function LoginPage({ theme, onToggleTheme, adminOnly = false }) {
 }
 
 function RegisterPage({ theme, onToggleTheme }) {
-  const [form, setForm] = useState({ fullName: '', email: '', phoneNumber: '', password: '', confirmPassword: '', dateOfBirth: '', residentialAddress: '', countryCode: '' })
+  const [form, setForm] = useState({ fullName: '', email: '', phoneNumber: '', password: '', confirmPassword: '', dateOfBirth: '', residentialAddress: '', stateProvince: '', postalCode: '', countryCode: '' })
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -212,10 +212,10 @@ function RegisterPage({ theme, onToggleTheme }) {
       if (user) {
         const result = await completeCustomerProfile(form)
         const emailVerified = await refreshSession()
-        navigate(emailVerified ? '/dashboard' : '/verify-email', { replace: true, state: { verificationEmailSent: result.verificationEmailSent, accountProvisioned: result.accountProvisioned } })
+        navigate(emailVerified ? '/dashboard' : '/verify-email', { replace: true, state: { verificationEmailSent: result.verificationEmailSent, accountProvisioned: result.accountProvisioned, accountNumber: result.account?.accountNumber } })
       } else {
         const result = await registerCustomer(form)
-        navigate('/verify-email', { replace: true, state: { verificationEmailSent: result.verificationEmailSent, accountProvisioned: result.accountProvisioned } })
+        navigate('/verify-email', { replace: true, state: { verificationEmailSent: result.verificationEmailSent, accountProvisioned: result.accountProvisioned, accountNumber: result.account?.accountNumber } })
       }
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -260,7 +260,9 @@ function RegisterPage({ theme, onToggleTheme }) {
         )}
         {activeStep === 'Address' && (
           <div className="registration-step-fields">
-            <label>Residential address<input name="residentialAddress" autoComplete="street-address" required maxLength={250} value={form.residentialAddress} onChange={updateField} placeholder="Street, city, postal code" /></label>
+            <label>Street address<input name="residentialAddress" autoComplete="street-address" required minLength={5} maxLength={250} value={form.residentialAddress} onChange={updateField} placeholder="Street address" /></label>
+            <label>State or province<input name="stateProvince" autoComplete="address-level1" required minLength={2} maxLength={100} value={form.stateProvince} onChange={updateField} placeholder="State or province" /></label>
+            <label>Post/ZIP code<input name="postalCode" autoComplete="postal-code" required minLength={2} maxLength={20} value={form.postalCode} onChange={updateField} placeholder="Postcode or ZIP code" /></label>
             <label>Country of residence<select name="countryCode" autoComplete="country" required value={form.countryCode} onChange={updateField}>
               <option value="">Select your country</option>
               {countries.map(({ code, name }) => <option value={code} key={code}>{name}</option>)}
@@ -284,6 +286,8 @@ function RegisterPage({ theme, onToggleTheme }) {
               {reviewRow('Phone number', form.phoneNumber)}
               {reviewRow('Date of birth', form.dateOfBirth)}
               {reviewRow('Residential address', form.residentialAddress)}
+              {reviewRow('State or province', form.stateProvince)}
+              {reviewRow('Post/ZIP code', form.postalCode)}
               {reviewRow('Country of residence', countries.find(({ code }) => code === form.countryCode)?.name)}
               {reviewRow('Account currency', getCurrencyForCountry(form.countryCode))}
               {!user && reviewRow('Password', form.password ? 'Password set' : 'Not set')}
@@ -398,6 +402,7 @@ function VerifyEmailPage({ theme, onToggleTheme }) {
         <strong>{user?.email || 'Your email address'}</strong>
         <p>{location.state?.verificationEmailSent === false ? 'Your account was created, but we could not send the verification email. Try sending it again below.' : 'Follow the secure link in your email, then come back here.'}</p>
       </div>
+      {location.state?.accountNumber && <div className="firebase-setup-message" role="status"><strong>Your account number</strong><p>{location.state.accountNumber}</p><p>Keep this number for your records. Your account balance is stored in your account record.</p></div>}
       {location.state?.accountProvisioned === false && <p className="auth-error" role="alert">Your profile was saved, but we could not confirm your account number yet. After verifying your email, the dashboard will retry account setup. Contact support if it is still missing.</p>}
       {error && <p className="auth-error" role="alert">{error}</p>}
       {message && <p className="auth-success" role="status">{message}</p>}

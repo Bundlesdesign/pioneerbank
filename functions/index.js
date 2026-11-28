@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import countryToCurrency from 'country-to-currency'
 import { initializeApp } from 'firebase-admin/app'
-import { FieldPath, FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { FieldPath, FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { onDocumentCreated } from 'firebase-functions/v2/firestore'
 
@@ -65,6 +65,18 @@ function makeAccountNumber() {
   return String(randomInt(10 ** (accountNumberLength - 1), 10 ** accountNumberLength))
 }
 
+function getCurrencyForCountry(countryCode) {
+  if (typeof countryCode !== 'string' || !/^[A-Z]{2}$/.test(countryCode) || !Object.hasOwn(countryToCurrency, countryCode)) {
+    return null
+  }
+  return countryToCurrency[countryCode]
+}
+
+function getCountryName(countryCode) {
+  if (!getCurrencyForCountry(countryCode)) return null
+  return new Intl.DisplayNames(['en'], { type: 'region' }).of(countryCode)
+}
+
 async function provisionAccount(uid) {
   const profileRef = db.doc(`users/${uid}`)
   const accountRef = db.doc(`accounts/${uid}`)
@@ -72,24 +84,32 @@ async function provisionAccount(uid) {
   if (!profileSnapshot.exists || profileSnapshot.data().role !== 'customer') {
     throw new HttpsError('failed-precondition', 'A customer profile is required before opening an account.')
   }
-  const existingAccount = await accountRef.get()
-  if (existingAccount.exists) return existingAccount.data()
-  const currency = countryToCurrency[profileSnapshot.data().countryCode]
-  if (!currency) {
-    throw new HttpsError('failed-precondition', 'A supported country of residence is required before opening an account.')
-  }
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const accountNumber = makeAccountNumber()
     const numberRef = db.doc(`accountNumbers/${accountNumber}`)
     const provisioned = await db.runTransaction(async (transaction) => {
-      const [existingAccount, existingNumber] = await Promise.all([
+      const [currentProfile, existingAccount, existingNumber] = await Promise.all([
+        transaction.get(profileRef),
         transaction.get(accountRef),
         transaction.get(numberRef),
       ])
-      if (existingAccount.exists) return existingAccount.data()
+      if (!currentProfile.exists || currentProfile.data().role !== 'customer') {
+        throw new HttpsError('failed-precondition', 'A customer profile is required before opening an account.')
+      }
+      if (existingAccount.exists) {
+        const account = existingAccount.data()
+        if (currentProfile.data().accountNumber !== account.accountNumber) {
+          transaction.update(profileRef, { accountNumber: account.accountNumber })
+        }
+        return account
+      }
       if (existingNumber.exists) return null
 
+      const currency = getCurrencyForCountry(currentProfile.data().countryCode)
+      if (!currency) {
+        throw new HttpsError('failed-precondition', 'A supported country of residence is required before opening an account.')
+      }
       const account = {
         ownerUid: uid,
         accountNumber,
@@ -100,6 +120,7 @@ async function provisionAccount(uid) {
       }
       transaction.create(accountRef, account)
       transaction.create(numberRef, { accountId: uid, createdAt: FieldValue.serverTimestamp() })
+      transaction.update(profileRef, { accountNumber })
       return account
     })
     if (provisioned) return provisioned
@@ -137,23 +158,33 @@ export const getCustomerDirectoryPage = onCall(async (request) => {
   requireAdmin(request)
   const cursor = request.data?.cursor
   let customersQuery = db.collection('users')
-    .orderBy('createdAt', 'desc')
     .orderBy(FieldPath.documentId(), 'asc')
     .limit(customerPageSize)
 
   if (cursor != null) {
-    if (!Number.isSafeInteger(cursor.createdAtMillis) || typeof cursor.uid !== 'string' || !cursor.uid) {
+    if (typeof cursor.uid !== 'string' || !cursor.uid) {
       throw new HttpsError('invalid-argument', 'The customer directory page cursor is invalid.')
     }
-    customersQuery = customersQuery.startAfter(Timestamp.fromMillis(cursor.createdAtMillis), cursor.uid)
+    customersQuery = customersQuery.startAfter(cursor.uid)
   }
 
   const snapshot = await customersQuery.get()
   const customerDocs = snapshot.docs.filter((customerDoc) => customerDoc.data().role === 'customer')
-  const accounts = await Promise.all(customerDocs.map((customerDoc) => db.doc(`accounts/${customerDoc.id}`).get()))
+  const accounts = await Promise.all(customerDocs.map(async (customerDoc) => {
+    const accountSnapshot = await db.doc(`accounts/${customerDoc.id}`).get()
+    if (accountSnapshot.exists) return accountSnapshot.data()
+
+    const countryCode = customerDoc.data().countryCode
+    if (!getCurrencyForCountry(countryCode)) return null
+    try {
+      return await provisionAccount(customerDoc.id)
+    } catch {
+      return null
+    }
+  }))
   const customers = customerDocs.map((customerDoc, index) => {
     const profileData = customerDoc.data()
-    const account = accounts[index].exists ? accounts[index].data() : null
+    const account = accounts[index]
     return {
       uid: customerDoc.id,
       fullName: profileData.fullName || '',
@@ -161,17 +192,21 @@ export const getCustomerDirectoryPage = onCall(async (request) => {
       phoneNumber: profileData.phoneNumber || '',
       dateOfBirth: profileData.dateOfBirth || '',
       residentialAddress: profileData.residentialAddress || '',
+      stateProvince: profileData.stateProvince || '',
+      postalCode: profileData.postalCode || '',
       countryCode: profileData.countryCode || '',
+      countryOfResidence: profileData.countryOfResidence || getCountryName(profileData.countryCode) || '',
+      accountStatus: profileData.accountStatus || '',
       createdAtMillis: profileData.createdAt?.toMillis?.() || null,
-      accountNumber: account?.accountNumber || '',
+      accountNumber: account?.accountNumber || profileData.accountNumber || '',
       currency: account?.currency || '',
       balanceCents: account?.balanceCents ?? null,
+      accountSetupRequired: !account,
     }
   })
   const lastDoc = snapshot.docs.at(-1)
-  const createdAtMillis = lastDoc?.data().createdAt?.toMillis?.()
-  const nextCursor = snapshot.size === customerPageSize && Number.isSafeInteger(createdAtMillis)
-    ? { createdAtMillis, uid: lastDoc.id }
+  const nextCursor = snapshot.size === customerPageSize && lastDoc
+    ? { uid: lastDoc.id }
     : null
 
   return { customers, nextCursor }
@@ -184,8 +219,8 @@ export const updateCustomerProfile = onCall(async (request) => {
     throw new HttpsError('invalid-argument', 'Select a customer and provide valid profile details.')
   }
 
-  const profileFields = ['fullName', 'phoneNumber', 'dateOfBirth', 'residentialAddress', 'countryCode']
-  if (Object.keys(profile).length !== profileFields.length || profileFields.some((field) => !Object.hasOwn(profile, field))) {
+  const editableProfileFields = ['fullName', 'phoneNumber', 'dateOfBirth', 'residentialAddress', 'stateProvince', 'postalCode', 'countryCode']
+  if (Object.keys(profile).length !== editableProfileFields.length || editableProfileFields.some((field) => !Object.hasOwn(profile, field))) {
     throw new HttpsError('invalid-argument', 'Only customer name, phone, birth date, address, and country can be edited.')
   }
   const updatedProfile = {
@@ -193,13 +228,18 @@ export const updateCustomerProfile = onCall(async (request) => {
     phoneNumber: typeof profile.phoneNumber === 'string' ? profile.phoneNumber.trim() : '',
     dateOfBirth: profile.dateOfBirth,
     residentialAddress: typeof profile.residentialAddress === 'string' ? profile.residentialAddress.trim() : '',
+    stateProvince: typeof profile.stateProvince === 'string' ? profile.stateProvince.trim() : '',
+    postalCode: typeof profile.postalCode === 'string' ? profile.postalCode.trim() : '',
     countryCode: profile.countryCode,
+    countryOfResidence: getCountryName(profile.countryCode),
   }
   if (updatedProfile.fullName.length < 2 || updatedProfile.fullName.length > 100
     || updatedProfile.phoneNumber.length < 7 || updatedProfile.phoneNumber.length > 30
     || typeof updatedProfile.dateOfBirth !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(updatedProfile.dateOfBirth)
     || updatedProfile.residentialAddress.length < 5 || updatedProfile.residentialAddress.length > 250
-    || typeof updatedProfile.countryCode !== 'string' || !countryToCurrency[updatedProfile.countryCode]) {
+    || updatedProfile.stateProvince.length < 2 || updatedProfile.stateProvince.length > 100
+    || updatedProfile.postalCode.length < 2 || updatedProfile.postalCode.length > 20
+    || !getCurrencyForCountry(updatedProfile.countryCode)) {
     throw new HttpsError('invalid-argument', 'One or more customer profile fields are invalid.')
   }
 
@@ -210,7 +250,8 @@ export const updateCustomerProfile = onCall(async (request) => {
     if (!profileSnapshot.exists || profileSnapshot.data().role !== 'customer') {
       throw new HttpsError('not-found', 'The selected customer profile could not be found.')
     }
-    const changed = profileFields.filter((field) => profileSnapshot.data()[field] !== updatedProfile[field])
+    const changed = [...editableProfileFields, 'countryOfResidence']
+      .filter((field) => profileSnapshot.data()[field] !== updatedProfile[field])
     if (!changed.length) return changed
     transaction.update(profileRef, {
       ...Object.fromEntries(changed.map((field) => [field, updatedProfile[field]])),
@@ -225,6 +266,14 @@ export const updateCustomerProfile = onCall(async (request) => {
     })
     return changed
   })
+  const accountSnapshot = await db.doc(`accounts/${customerUid}`).get()
+  if (!accountSnapshot.exists) {
+    try {
+      await provisionAccount(customerUid)
+    } catch {
+      // Profile update succeeded even if account provisioning must be retried later.
+    }
+  }
   return { customerUid, changedFields }
 })
 

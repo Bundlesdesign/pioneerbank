@@ -8,6 +8,7 @@ import {
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { auth, db } from '../firebase.js'
 import { ensureCustomerAccount } from '../banking.js'
+import { getCountryName } from '../countries.js'
 
 export const TERMS_VERSION = 'pioneer-preview-terms-v1'
 
@@ -23,56 +24,58 @@ function requireFirebase() {
   if (!auth || !db) throw new Error('Firebase is not configured for this application.')
 }
 
-export async function registerCustomer({ fullName, email, phoneNumber, password, dateOfBirth, residentialAddress, countryCode }) {
+export async function registerCustomer({ fullName, email, phoneNumber, password, dateOfBirth, residentialAddress, stateProvince, postalCode, countryCode }) {
   requireFirebase()
   const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
   const { user } = credential
 
   try {
-    await saveCustomerProfile(user, { fullName, phoneNumber, dateOfBirth, residentialAddress, countryCode })
+    await saveCustomerProfile(user, { fullName, phoneNumber, dateOfBirth, residentialAddress, stateProvince, postalCode, countryCode })
   } catch (error) {
     throw new RegistrationProfileError(error)
   }
 
+  let account = null
   let accountProvisioningError = null
   try {
-    await ensureCustomerAccount()
+    account = await ensureCustomerAccount()
   } catch (error) {
     accountProvisioningError = error
   }
 
   try {
     await sendEmailVerification(user)
-    return { user, verificationEmailSent: true, accountProvisioned: !accountProvisioningError, accountProvisioningError }
+    return { user, verificationEmailSent: true, accountProvisioned: !accountProvisioningError, account, accountProvisioningError }
   } catch (error) {
-    return { user, verificationEmailSent: false, verificationEmailError: error, accountProvisioned: !accountProvisioningError, accountProvisioningError }
+    return { user, verificationEmailSent: false, verificationEmailError: error, accountProvisioned: !accountProvisioningError, account, accountProvisioningError }
   }
 }
 
-export async function completeCustomerProfile({ fullName, phoneNumber, dateOfBirth, residentialAddress, countryCode }) {
+export async function completeCustomerProfile({ fullName, phoneNumber, dateOfBirth, residentialAddress, stateProvince, postalCode, countryCode }) {
   requireFirebase()
   if (!auth.currentUser) throw new Error('Sign in before completing your customer profile.')
   try {
-    await saveCustomerProfile(auth.currentUser, { fullName, phoneNumber, dateOfBirth, residentialAddress, countryCode })
+    await saveCustomerProfile(auth.currentUser, { fullName, phoneNumber, dateOfBirth, residentialAddress, stateProvince, postalCode, countryCode })
   } catch (error) {
     throw new RegistrationProfileError(error)
   }
+  let account = null
   let accountProvisioningError = null
   try {
-    await ensureCustomerAccount()
+    account = await ensureCustomerAccount()
   } catch (error) {
     accountProvisioningError = error
   }
-  if (auth.currentUser.emailVerified) return { verificationEmailSent: true, accountProvisioned: !accountProvisioningError, accountProvisioningError }
+  if (auth.currentUser.emailVerified) return { verificationEmailSent: true, accountProvisioned: !accountProvisioningError, account, accountProvisioningError }
   try {
     await sendEmailVerification(auth.currentUser)
-    return { verificationEmailSent: true, accountProvisioned: !accountProvisioningError, accountProvisioningError }
+    return { verificationEmailSent: true, accountProvisioned: !accountProvisioningError, account, accountProvisioningError }
   } catch (error) {
-    return { verificationEmailSent: false, verificationEmailError: error, accountProvisioned: !accountProvisioningError, accountProvisioningError }
+    return { verificationEmailSent: false, verificationEmailError: error, accountProvisioned: !accountProvisioningError, account, accountProvisioningError }
   }
 }
 
-async function saveCustomerProfile(user, { fullName, phoneNumber, dateOfBirth, residentialAddress, countryCode }) {
+async function saveCustomerProfile(user, { fullName, phoneNumber, dateOfBirth, residentialAddress, stateProvince, postalCode, countryCode }) {
   await updateProfile(user, { displayName: fullName.trim() })
   await setDoc(doc(db, 'users', user.uid), {
     uid: user.uid,
@@ -82,7 +85,10 @@ async function saveCustomerProfile(user, { fullName, phoneNumber, dateOfBirth, r
     phoneNumber: phoneNumber.trim(),
     dateOfBirth,
     residentialAddress: residentialAddress.trim(),
+    stateProvince: stateProvince.trim(),
+    postalCode: postalCode.trim(),
     countryCode,
+    countryOfResidence: getCountryName(countryCode),
     role: 'customer',
     accountStatus: 'pendingVerification',
     termsVersion: TERMS_VERSION,

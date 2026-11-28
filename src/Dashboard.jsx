@@ -42,7 +42,7 @@ function AccountSnapshot({ account, loading }) {
         <dd>{account ? formatMoney(account.balanceCents, account.currency) : loading ? 'Setting up…' : 'Unavailable'}</dd>
       </div>
       <div>
-        <dt>Demo account number</dt>
+        <dt>Account number</dt>
         <dd>{account?.accountNumber || (loading ? 'Setting up…' : 'Not available')}</dd>
       </div>
       <div>
@@ -63,7 +63,9 @@ function CustomerProfileDetails({ profile, user }) {
         <div><dt>Phone number</dt><dd>{profile.phoneNumber}</dd></div>
         <div><dt>Date of birth</dt><dd>{profile.dateOfBirth}</dd></div>
         <div><dt>Residential address</dt><dd>{profile.residentialAddress}</dd></div>
-        <div><dt>Country of residence</dt><dd>{countries.find(({ code }) => code === profile.countryCode)?.name || 'Not provided'}</dd></div>
+        <div><dt>State or province</dt><dd>{profile.stateProvince || 'Not provided'}</dd></div>
+        <div><dt>Post/ZIP code</dt><dd>{profile.postalCode || 'Not provided'}</dd></div>
+        <div><dt>Country of residence</dt><dd>{profile.countryOfResidence || countries.find(({ code }) => code === profile.countryCode)?.name || 'Not provided'}</dd></div>
         <div><dt>Customer ID</dt><dd className="customer-id">{profile.customerId}</dd></div>
       </dl>
     </article>
@@ -378,7 +380,9 @@ function UserDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutEr
                   <div><dt>Account holder</dt><dd>{profile.fullName}</dd></div>
                   <div><dt>Email address</dt><dd>{user.email}</dd></div>
                   <div><dt>Phone number</dt><dd>{profile.phoneNumber}</dd></div>
-                  <div><dt>Country of residence</dt><dd>{countries.find(({ code }) => code === profile.countryCode)?.name || 'Not provided'}</dd></div>
+                  <div><dt>State or province</dt><dd>{profile.stateProvince || 'Not provided'}</dd></div>
+                  <div><dt>Post/ZIP code</dt><dd>{profile.postalCode || 'Not provided'}</dd></div>
+                  <div><dt>Country of residence</dt><dd>{profile.countryOfResidence || countries.find(({ code }) => code === profile.countryCode)?.name || 'Not provided'}</dd></div>
                   <div><dt>Customer ID</dt><dd>{profile.customerId}</dd></div>
                 </dl>
                 <div className="customer-feature-list">
@@ -444,14 +448,22 @@ function AdminDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutE
   const startCustomerEdit = (customer) => {
     setCustomerEditUid(customer.uid)
     setCustomerEdit({
-      fullName: customer.fullName,
-      phoneNumber: customer.phoneNumber,
-      dateOfBirth: customer.dateOfBirth,
-      residentialAddress: customer.residentialAddress,
-      countryCode: customer.countryCode,
+      fullName: customer.fullName || '',
+      phoneNumber: customer.phoneNumber || '',
+      dateOfBirth: customer.dateOfBirth || '',
+      residentialAddress: customer.residentialAddress || '',
+      stateProvince: customer.stateProvince || '',
+      postalCode: customer.postalCode || '',
+      countryCode: customer.countryCode || '',
     })
     setCustomerSaveError('')
     setCustomerSaveMessage('')
+  }
+
+  const handleRefreshCustomers = () => {
+    setCustomerLoading(true)
+    setCustomerError('')
+    setCustomerReload((value) => value + 1)
   }
 
   const handleCustomerSave = async (event) => {
@@ -579,7 +591,10 @@ function AdminDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutE
       </section>
 
       <section className="dash-panel customer-panel" id="customers">
-        <div className="panel-heading customer-heading"><div><span className="panel-kicker">PEOPLE AT PIONEER</span><h2>Customer records</h2></div></div>
+        <div className="panel-heading customer-heading">
+          <div><span className="panel-kicker">PEOPLE AT PIONEER</span><h2>Customer records</h2></div>
+          <button type="button" className="customer-edit-button" disabled={customerLoading} onClick={handleRefreshCustomers}>{customerLoading ? 'Loading…' : 'Refresh'}</button>
+        </div>
         <div className="customer-table-wrap">
           {customerLoading && <p className="admin-empty-state">Loading customer records…</p>}
           {customerError && <p className="banking-message banking-message--error" role="alert">{customerError}</p>}
@@ -592,12 +607,15 @@ function AdminDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutE
                   <button type="button" className="customer-edit-button" onClick={() => startCustomerEdit(customer)}>Edit profile</button>
                 </header>
                 <dl className="customer-directory-card__details">
-                  <div><dt>Account number</dt><dd>{customer.accountNumber || 'Not provisioned'}</dd></div>
-                  <div><dt>Account balance</dt><dd>{customer.balanceCents == null ? 'Not provisioned' : formatMoney(customer.balanceCents, customer.currency)}</dd></div>
+                  <div><dt>Account number</dt><dd>{customer.accountNumber || (customer.accountSetupRequired ? (getCurrencyForCountry(customer.countryCode) ? 'Pending account setup' : 'Country required to open account') : 'Not available')}</dd></div>
+                  <div><dt>Account balance</dt><dd>{customer.balanceCents == null ? (customer.accountSetupRequired ? (getCurrencyForCountry(customer.countryCode) ? 'Pending account setup' : 'Country required to open account') : 'Not available') : formatMoney(customer.balanceCents, customer.currency)}</dd></div>
                   <div><dt>Account currency</dt><dd>{customer.currency || 'Not set'}</dd></div>
-                  <div><dt>Country of residence</dt><dd>{countries.find(({ code }) => code === customer.countryCode)?.name || 'Not provided'}</dd></div>
+                  <div><dt>Account status</dt><dd>{customer.accountStatus === 'pendingVerification' ? 'Pending verification' : customer.accountStatus || 'Not set'}</dd></div>
+                  <div><dt>Country of residence</dt><dd>{customer.countryOfResidence || countries.find(({ code }) => code === customer.countryCode)?.name || 'Not provided'}</dd></div>
                   <div><dt>Phone</dt><dd>{customer.phoneNumber}</dd></div>
                   <div><dt>Date of birth</dt><dd>{customer.dateOfBirth}</dd></div>
+                  <div><dt>State or province</dt><dd>{customer.stateProvince || 'Not provided'}</dd></div>
+                  <div><dt>Post/ZIP code</dt><dd>{customer.postalCode || 'Not provided'}</dd></div>
                   <div className="customer-directory-card__address"><dt>Residential address</dt><dd>{customer.residentialAddress}</dd></div>
                 </dl>
                 {customerEditUid === customer.uid && customerEdit && (
@@ -607,13 +625,15 @@ function AdminDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutE
                       <label>Full name<input required minLength="2" maxLength="100" value={customerEdit.fullName} onChange={(event) => setCustomerEdit({ ...customerEdit, fullName: event.target.value })} /></label>
                       <label>Phone number<input required minLength="7" maxLength="30" value={customerEdit.phoneNumber} onChange={(event) => setCustomerEdit({ ...customerEdit, phoneNumber: event.target.value })} /></label>
                       <label>Date of birth<input type="date" required value={customerEdit.dateOfBirth} onChange={(event) => setCustomerEdit({ ...customerEdit, dateOfBirth: event.target.value })} /></label>
+                      <label>State or province<input required minLength="2" maxLength="100" value={customerEdit.stateProvince} onChange={(event) => setCustomerEdit({ ...customerEdit, stateProvince: event.target.value })} /></label>
+                      <label>Post/ZIP code<input required minLength="2" maxLength="20" value={customerEdit.postalCode} onChange={(event) => setCustomerEdit({ ...customerEdit, postalCode: event.target.value })} /></label>
                       <label>Country of residence<select required value={customerEdit.countryCode} onChange={(event) => setCustomerEdit({ ...customerEdit, countryCode: event.target.value })}>
                         <option value="">Select a country</option>
                         {countries.map(({ code, name }) => <option value={code} key={code}>{name}</option>)}
                       </select></label>
                       <label className="customer-profile-edit__address">Residential address<textarea required minLength="5" maxLength="250" value={customerEdit.residentialAddress} onChange={(event) => setCustomerEdit({ ...customerEdit, residentialAddress: event.target.value })} /></label>
                     </div>
-                    <p className="customer-profile-edit__note">Country changes do not change the currency, balance, account number, or ledger of an already-open account. {customerEdit.countryCode && `New accounts use ${getCurrencyForCountry(customerEdit.countryCode)}.`}</p>
+                    <p className="customer-profile-edit__note">{customer.accountSetupRequired ? (getCurrencyForCountry(customerEdit.countryCode) ? 'Saving a supported country allows account provisioning with a unique account number and zero starting balance.' : 'Select a supported country of residence so an account can be opened for this customer.') : 'Country changes do not change the currency, balance, account number, or ledger of an already-open account.'} {customerEdit.countryCode && `New accounts use ${getCurrencyForCountry(customerEdit.countryCode)}.`}</p>
                     {customerSaveError && <p className="banking-message banking-message--error" role="alert">{customerSaveError}</p>}
                     <div className="customer-profile-edit__actions">
                       <button type="submit" disabled={customerSaving}>{customerSaving ? 'Saving…' : 'Save profile'}</button>

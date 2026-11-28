@@ -9,3 +9,7 @@ export const countries = Object.entries(countryToCurrency)
 export function getCurrencyForCountry(countryCode) {
   return countryToCurrency[countryCode] || null
 }
+
+export function getCountryName(countryCode) {
+  return countries.find(({ code }) => code === countryCode)?.name || null
+}

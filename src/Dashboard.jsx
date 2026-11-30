@@ -34,16 +34,16 @@ function TransactionList({ transactions, uid, emptyMessage }) {
   )
 }
 
-function AccountSnapshot({ account, loading }) {
+function AccountSnapshot({ account, profile, loading }) {
   return (
     <dl className="banking-account-snapshot">
       <div>
-        <dt>Available demo balance</dt>
-        <dd>{account ? formatMoney(account.balanceCents, account.currency) : loading ? 'Setting up…' : 'Unavailable'}</dd>
+        <dt>Available Balance</dt>
+        <dd>{account ? formatMoney(account.balanceCents, account.currency) : loading ? 'Setting up…' : profile.accountBalance ? formatMoney(profile.accountBalance, profile.currency) : 'Not available'}</dd>
       </div>
       <div>
         <dt>Account number</dt>
-        <dd>{account?.accountNumber || (loading ? 'Setting up…' : 'Not available')}</dd>
+        <dd>{account?.accountNumber || profile?.accountNumber || (loading ? 'Setting up…' : 'Not available')}</dd>
       </div>
       <div>
         <dt>Demo account status</dt>
@@ -272,10 +272,10 @@ function UserDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutEr
             <span className="panel-kicker">ACCOUNT OVERVIEW</span>
             <h2>Available balance</h2>
             <strong className="customer-account-summary__balance">
-              {bankingLoading ? 'Setting up…' : account ? formatMoney(account.balanceCents, account.currency) : 'Unavailable'}
+              {account ? formatMoney(account.balanceCents, account.currency) : bankingLoading ? 'Setting up…' : profile.accountBalance ? formatMoney(profile.accountBalance, profile.currency) : 'Not available'}
             </strong>
             <p>Demo ledger only. The balance changes only through an admin credit or internal transfer.</p>
-            <div className="customer-account-number"><span>Demo account number</span><strong>{account?.accountNumber || (bankingLoading ? 'Setting up…' : 'Not available')}</strong></div>
+            <div className="customer-account-number"><span>Demo account number</span><strong>{account?.accountNumber || profile?.accountNumber || (bankingLoading ? 'Setting up…' : 'Not available')}</strong></div>
           </div>
           <nav className="customer-overview-actions" aria-label="Banking actions">
             <Link to="/dashboard#deposit"><Icon name="plus" /> Account credits</Link>
@@ -316,7 +316,7 @@ function UserDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutEr
           <article className="dash-panel customer-tab-support">
             <span className="panel-kicker">ACCOUNT LINK</span>
             <h2>Demo account</h2>
-            <AccountSnapshot account={account} loading={bankingLoading} />
+            <AccountSnapshot account={account} profile={profile} loading={bankingLoading} />
             <p>Your customer profile is linked to this demo ledger account.</p>
           </article>
         </section>
@@ -329,7 +329,7 @@ function UserDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutEr
             <span className="panel-kicker">{['deposit', 'transfer', 'history'].includes(id) ? 'DEMO LEDGER' : id === 'settings' ? 'ACCOUNT DETAILS' : 'SERVICE STATUS'}</span>
             <h2>{title}</h2>
             <p>{description}</p>
-            {id !== 'settings' && <AccountSnapshot account={account} loading={bankingLoading} />}
+            {id !== 'settings' && <AccountSnapshot account={account} profile={profile} loading={bankingLoading} />}
             {id === 'deposit' && (
               <div className="customer-feature-list">
                 <h3>Balance update policy</h3>
@@ -375,7 +375,7 @@ function UserDashboard({ user, profile, theme, onToggleTheme, onLogout, logoutEr
             )}
             {id === 'settings' && (
               <>
-                <AccountSnapshot account={account} loading={bankingLoading} />
+                <AccountSnapshot account={account} profile={profile} loading={bankingLoading} />
                 <dl className="settings-profile-details">
                   <div><dt>Account holder</dt><dd>{profile.fullName}</dd></div>
                   <div><dt>Email address</dt><dd>{user.email}</dd></div>

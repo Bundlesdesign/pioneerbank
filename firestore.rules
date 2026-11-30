@@ -29,6 +29,7 @@ service cloud.firestore {
           'postalCode',
           'countryCode',
           'countryOfResidence',
+          'accountNumber',
           'role',
           'accountStatus',
           'termsVersion',
@@ -47,6 +48,7 @@ service cloud.firestore {
           'postalCode',
           'countryCode',
           'countryOfResidence',
+          'accountNumber',
           'role',
           'accountStatus',
           'termsVersion',
@@ -79,6 +81,8 @@ service cloud.firestore {
         && data.countryOfResidence is string
         && data.countryOfResidence.size() >= 2
         && data.countryOfResidence.size() <= 100
+        && data.accountNumber is string
+        && data.accountNumber.matches('^[0-9]{10}$')
         && data.role == 'customer'
         && data.accountStatus == 'pendingVerification'
         && data.termsVersion == 'pioneer-preview-terms-v1'

@@ -85,25 +85,68 @@ async function provisionAccount(uid) {
     throw new HttpsError('failed-precondition', 'A customer profile is required before opening an account.')
   }
 
+  const preferredAccountNumber = typeof profileSnapshot.data().accountNumber === 'string'
+    && /^[0-9]{10}$/.test(profileSnapshot.data().accountNumber)
+    ? profileSnapshot.data().accountNumber
+    : null
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const accountNumber = makeAccountNumber()
-    const numberRef = db.doc(`accountNumbers/${accountNumber}`)
+    const accountNumber = attempt === 0 && preferredAccountNumber
+      ? preferredAccountNumber
+      : makeAccountNumber()
     const provisioned = await db.runTransaction(async (transaction) => {
-      const [currentProfile, existingAccount, existingNumber] = await Promise.all([
+      const [currentProfile, existingAccount] = await Promise.all([
         transaction.get(profileRef),
         transaction.get(accountRef),
-        transaction.get(numberRef),
       ])
       if (!currentProfile.exists || currentProfile.data().role !== 'customer') {
         throw new HttpsError('failed-precondition', 'A customer profile is required before opening an account.')
       }
       if (existingAccount.exists) {
         const account = existingAccount.data()
-        if (currentProfile.data().accountNumber !== account.accountNumber) {
-          transaction.update(profileRef, { accountNumber: account.accountNumber })
+        const storedAccountNumber = typeof account.accountNumber === 'string'
+          && /^[0-9]{10}(?:[0-9]{2})?$/.test(account.accountNumber)
+          ? account.accountNumber
+          : null
+        const profileAccountNumber = typeof currentProfile.data().accountNumber === 'string'
+          && /^[0-9]{10}(?:[0-9]{2})?$/.test(currentProfile.data().accountNumber)
+          ? currentProfile.data().accountNumber
+          : null
+        let resolvedAccountNumber = storedAccountNumber || profileAccountNumber || accountNumber
+        let numberRef = db.doc(`accountNumbers/${resolvedAccountNumber}`)
+        let numberSnapshot = await transaction.get(numberRef)
+
+        if (numberSnapshot.exists && numberSnapshot.data().accountId !== uid) {
+          if (storedAccountNumber) {
+            throw new HttpsError('failed-precondition', 'The account number is already assigned to another account.')
+          }
+          resolvedAccountNumber = accountNumber
+          numberRef = db.doc(`accountNumbers/${resolvedAccountNumber}`)
+          numberSnapshot = await transaction.get(numberRef)
+          if (numberSnapshot.exists) return null
         }
-        return account
+
+        if (!numberSnapshot.exists) {
+          transaction.create(numberRef, { accountId: uid, createdAt: FieldValue.serverTimestamp() })
+        }
+
+        const balanceCents = Number.isSafeInteger(account.balanceCents) && account.balanceCents >= 0
+          ? account.balanceCents
+          : 0
+        const accountUpdates = {}
+        if (account.accountNumber !== resolvedAccountNumber) accountUpdates.accountNumber = resolvedAccountNumber
+        if (account.balanceCents !== balanceCents) accountUpdates.balanceCents = balanceCents
+        if (Object.keys(accountUpdates).length) transaction.update(accountRef, accountUpdates)
+        const profileUpdates = {}
+        if (currentProfile.data().accountNumber !== resolvedAccountNumber) profileUpdates.accountNumber = resolvedAccountNumber
+        if (currentProfile.data().balanceCents !== balanceCents) profileUpdates.balanceCents = balanceCents
+        if (Object.keys(profileUpdates).length) {
+          transaction.update(profileRef, profileUpdates)
+        }
+        return { ...account, ...accountUpdates, accountNumber: resolvedAccountNumber, balanceCents }
       }
+
+      const numberRef = db.doc(`accountNumbers/${accountNumber}`)
+      const existingNumber = await transaction.get(numberRef)
       if (existingNumber.exists) return null
 
       const currency = getCurrencyForCountry(currentProfile.data().countryCode)
@@ -120,7 +163,7 @@ async function provisionAccount(uid) {
       }
       transaction.create(accountRef, account)
       transaction.create(numberRef, { accountId: uid, createdAt: FieldValue.serverTimestamp() })
-      transaction.update(profileRef, { accountNumber })
+      transaction.update(profileRef, { accountNumber, balanceCents: 0 })
       return account
     })
     if (provisioned) return provisioned
@@ -171,11 +214,6 @@ export const getCustomerDirectoryPage = onCall(async (request) => {
   const snapshot = await customersQuery.get()
   const customerDocs = snapshot.docs.filter((customerDoc) => customerDoc.data().role === 'customer')
   const accounts = await Promise.all(customerDocs.map(async (customerDoc) => {
-    const accountSnapshot = await db.doc(`accounts/${customerDoc.id}`).get()
-    if (accountSnapshot.exists) return accountSnapshot.data()
-
-    const countryCode = customerDoc.data().countryCode
-    if (!getCurrencyForCountry(countryCode)) return null
     try {
       return await provisionAccount(customerDoc.id)
     } catch {
@@ -298,6 +336,7 @@ export const creditCustomerAccount = onCall(async (request) => {
   const accountRef = db.doc(`accounts/${customerUid}`)
   const profileRef = db.doc(`users/${customerUid}`)
   const transactionRef = db.doc(`ledgerTransactions/admin_${adminUid}_${idempotencyKey}`)
+  await provisionAccount(customerUid)
   const result = await db.runTransaction(async (transaction) => {
     const [accountSnapshot, profileSnapshot, existingTransaction] = await Promise.all([
       transaction.get(accountRef),
@@ -313,6 +352,9 @@ export const creditCustomerAccount = onCall(async (request) => {
       if (prior.accountId !== customerUid || prior.amountCents !== amountCents || prior.reason !== reason) {
         throw new HttpsError('already-exists', 'This operation key was already used for a different credit.')
       }
+      if (profileSnapshot.data().balanceCents !== accountSnapshot.data().balanceCents) {
+        transaction.update(profileRef, { balanceCents: accountSnapshot.data().balanceCents })
+      }
       return { transactionId: transactionRef.id, balanceCents: prior.balanceAfterCents, currency: prior.currency }
     }
 
@@ -323,6 +365,7 @@ export const creditCustomerAccount = onCall(async (request) => {
     }
 
     transaction.update(accountRef, { balanceCents, updatedAt: FieldValue.serverTimestamp() })
+    transaction.update(profileRef, { balanceCents })
     transaction.create(transactionRef, {
       type: 'adminCredit',
       amountCents,
@@ -388,20 +431,40 @@ export const transferFunds = onCall(async (request) => {
     throw new HttpsError('invalid-argument', 'Choose a different account for this transfer.')
   }
   const recipientRef = db.doc(`accounts/${recipientUid}`)
+  const senderProfileRef = db.doc(`users/${uid}`)
+  const recipientProfileRef = db.doc(`users/${recipientUid}`)
+  const [senderBeforeTransfer, recipientBeforeTransfer] = await Promise.all([
+    senderRef.get(),
+    recipientRef.get(),
+  ])
+  if (!senderBeforeTransfer.exists || !recipientBeforeTransfer.exists) {
+    throw new HttpsError('failed-precondition', 'An account could not be found. Please retry.')
+  }
+  await Promise.all([provisionAccount(uid), provisionAccount(recipientUid)])
 
   const result = await db.runTransaction(async (transaction) => {
-    const [senderSnapshot, recipientSnapshot, existingTransaction] = await Promise.all([
+    const [senderSnapshot, recipientSnapshot, senderProfileSnapshot, recipientProfileSnapshot, existingTransaction] = await Promise.all([
       transaction.get(senderRef),
       transaction.get(recipientRef),
+      transaction.get(senderProfileRef),
+      transaction.get(recipientProfileRef),
       transaction.get(transactionRef),
     ])
-    if (!senderSnapshot.exists || !recipientSnapshot.exists) {
+    if (!senderSnapshot.exists || !recipientSnapshot.exists || !senderProfileSnapshot.exists || !recipientProfileSnapshot.exists) {
       throw new HttpsError('failed-precondition', 'An account could not be found. Please retry.')
     }
     if (existingTransaction.exists) {
       const prior = existingTransaction.data()
       if (prior.amountCents !== amountCents || prior.toAccountId !== recipientUid) {
         throw new HttpsError('already-exists', 'This operation key was already used for different transfer details.')
+      }
+      const currentSenderBalance = senderSnapshot.data().balanceCents
+      const currentRecipientBalance = recipientSnapshot.data().balanceCents
+      if (senderProfileSnapshot.data().balanceCents !== currentSenderBalance) {
+        transaction.update(senderProfileRef, { balanceCents: currentSenderBalance })
+      }
+      if (recipientProfileSnapshot.data().balanceCents !== currentRecipientBalance) {
+        transaction.update(recipientProfileRef, { balanceCents: currentRecipientBalance })
       }
       return { balanceCents: prior.fromBalanceAfterCents, transactionId: transactionRef.id }
     }
@@ -421,6 +484,8 @@ export const transferFunds = onCall(async (request) => {
     }
     transaction.update(senderRef, { balanceCents: senderBalanceCents, updatedAt: FieldValue.serverTimestamp() })
     transaction.update(recipientRef, { balanceCents: recipientBalanceCents, updatedAt: FieldValue.serverTimestamp() })
+    transaction.update(senderProfileRef, { balanceCents: senderBalanceCents })
+    transaction.update(recipientProfileRef, { balanceCents: recipientBalanceCents })
     transaction.create(transactionRef, {
       type: 'transfer',
       amountCents,
